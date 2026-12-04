@@ -35,8 +35,22 @@ node_modules/
 dist/
 .next/
 out/
+coverage/
 .vercel/
 .vercelignore
+
+# Checkpoints, Datasets & Archives
+*.pt
+*.pth
+*.pkl
+*.joblib
+*.safetensors
+*.h5
+*.onnx
+*.parquet
+*.zip
+*.tar.gz
+*.7z
 
 # HackMate Local storage & env
 .env*.local
