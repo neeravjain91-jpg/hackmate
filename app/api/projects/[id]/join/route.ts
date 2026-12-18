@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUserFromRequest } from '@/lib/auth/session';
 import { getDatabaseAdapter } from '@/lib/db';
+import { getJoinErrorStatus, parseJsonObject, parseNonEmptyString } from '@/lib/api/validation';
 
 export async function POST(
   request: NextRequest,
@@ -13,8 +14,15 @@ export async function POST(
     }
 
     const projectId = params.id;
-    const body = await request.json().catch(() => ({}));
-    const { inviteCode } = body;
+    const body = await parseJsonObject(request);
+    if (!body) {
+      return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+    }
+
+    const inviteCode = parseNonEmptyString(body.inviteCode);
+    if (!inviteCode) {
+      return NextResponse.json({ error: 'Invite code is required.' }, { status: 400 });
+    }
 
     const db = getDatabaseAdapter();
     const project = await db.getProjectById(projectId);
@@ -22,7 +30,7 @@ export async function POST(
       return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
     }
 
-    if (inviteCode && project.invite_code.toUpperCase() !== inviteCode.trim().toUpperCase()) {
+    if (project.invite_code.toUpperCase() !== inviteCode.toUpperCase()) {
       return NextResponse.json({ error: 'Invalid invitation code.' }, { status: 400 });
     }
 
@@ -34,7 +42,9 @@ export async function POST(
       membership,
     });
   } catch (err: any) {
-    const status = err.message?.includes('full') ? 409 : 400;
-    return NextResponse.json({ error: err.message || 'Failed to join project.' }, { status });
+    return NextResponse.json(
+      { error: err.message || 'Failed to join project.' },
+      { status: getJoinErrorStatus(err) }
+    );
   }
 }
