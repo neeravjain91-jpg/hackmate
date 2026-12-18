@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUserFromRequest } from '@/lib/auth/session';
 import { getDatabaseAdapter } from '@/lib/db';
+import { parseJsonObject, parseNonEmptyString } from '@/lib/api/validation';
 
 export async function GET(
   request: NextRequest,
@@ -63,8 +64,43 @@ export async function PATCH(
       );
     }
 
-    const body = await request.json();
-    const updated = await db.updateProject(projectId, user.id, body);
+    const body = await parseJsonObject(request);
+    if (!body) {
+      return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+    }
+
+    const updates: { name?: string; description?: string; hackathon_name?: string | null } = {};
+
+    if (body.name !== undefined) {
+      const validName = parseNonEmptyString(body.name);
+      if (!validName) {
+        return NextResponse.json({ error: 'Project name must be a non-empty string.' }, { status: 400 });
+      }
+      updates.name = validName;
+    }
+
+    if (body.description !== undefined) {
+      if (typeof body.description !== 'string') {
+        return NextResponse.json({ error: 'Project description must be a string.' }, { status: 400 });
+      }
+      updates.description = body.description;
+    }
+
+    if (body.hackathon_name !== undefined) {
+      if (body.hackathon_name !== null && typeof body.hackathon_name !== 'string') {
+        return NextResponse.json({ error: 'Hackathon name must be a string or null.' }, { status: 400 });
+      }
+      updates.hackathon_name = body.hackathon_name;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json(
+        { error: 'At least one updatable field (name, description, hackathon_name) is required.' },
+        { status: 400 }
+      );
+    }
+
+    const updated = await db.updateProject(projectId, user.id, updates);
 
     return NextResponse.json({ project: updated });
   } catch (err: any) {

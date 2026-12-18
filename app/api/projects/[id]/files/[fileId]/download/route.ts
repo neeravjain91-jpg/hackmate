@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUserFromRequest } from '@/lib/auth/session';
 import { getDatabaseAdapter } from '@/lib/db';
 import { getStorageAdapter } from '@/lib/storage';
+import { sanitizeDownloadHeaders } from '@/lib/api/validation';
 
 export async function GET(
   request: NextRequest,
@@ -50,16 +51,18 @@ export async function GET(
       );
     }
 
-    // 5. Stream byte-for-byte with exact headers
-    const safeFilename = encodeURIComponent(fileRecord.file_name);
-    const contentType = fileRecord.mime_type || 'application/octet-stream';
+    // 5. Stream byte-for-byte with sanitized headers
+    const { contentType, contentDisposition } = sanitizeDownloadHeaders(
+      fileRecord.file_name,
+      fileRecord.mime_type
+    );
 
     return new Response(new Uint8Array(fileData.buffer), {
       status: 200,
       headers: {
         'Content-Type': contentType,
         'Content-Length': fileData.buffer.length.toString(),
-        'Content-Disposition': `attachment; filename="${fileRecord.file_name}"; filename*=UTF-8''${safeFilename}`,
+        'Content-Disposition': contentDisposition,
         'Cache-Control': 'private, no-cache, no-store, must-revalidate',
         'X-Content-Type-Options': 'nosniff',
       },
