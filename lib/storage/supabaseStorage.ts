@@ -3,6 +3,33 @@ import { IStorageAdapter, StoredFileResult } from './types';
 import { sanitizeFileName } from './localStorage';
 import { SupabaseClient } from '@supabase/supabase-js';
 
+const SAFE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+function assertSafeIdentifier(value: string, label: string): string {
+  if (!value || !SAFE_ID_PATTERN.test(value)) {
+    throw new Error(`Invalid ${label} for storage path.`);
+  }
+  return value;
+}
+
+function isScopedStoragePath(projectId: string, storagePath: string): boolean {
+  if (!projectId || !SAFE_ID_PATTERN.test(projectId) || !storagePath) {
+    return false;
+  }
+  if (
+    storagePath.startsWith('/') ||
+    storagePath.includes('\\') ||
+    storagePath.includes('\0')
+  ) {
+    return false;
+  }
+  const segments = storagePath.split('/');
+  if (segments.length < 2 || segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    return false;
+  }
+  return segments[0] === projectId;
+}
+
 export class SupabaseStorageAdapter implements IStorageAdapter {
   private client: SupabaseClient;
   private bucket: string;
@@ -19,8 +46,10 @@ export class SupabaseStorageAdapter implements IStorageAdapter {
     buffer: Buffer,
     mimeType: string
   ): Promise<StoredFileResult> {
+    const safeProjectId = assertSafeIdentifier(projectId, 'projectId');
+    const safeFileId = assertSafeIdentifier(fileId, 'fileId');
     const cleanName = sanitizeFileName(fileName);
-    const storagePath = `${projectId}/${fileId}_${cleanName}`;
+    const storagePath = `${safeProjectId}/${safeFileId}_${cleanName}`;
 
     const { error } = await this.client.storage
       .from(this.bucket)
@@ -43,9 +72,13 @@ export class SupabaseStorageAdapter implements IStorageAdapter {
   }
 
   async getFile(
-    _projectId: string,
+    projectId: string,
     storagePath: string
   ): Promise<{ buffer: Buffer; mimeType?: string } | null> {
+    if (!isScopedStoragePath(projectId, storagePath)) {
+      return null;
+    }
+
     const { data, error } = await this.client.storage
       .from(this.bucket)
       .download(storagePath);
@@ -61,7 +94,11 @@ export class SupabaseStorageAdapter implements IStorageAdapter {
     };
   }
 
-  async deleteFile(_projectId: string, storagePath: string): Promise<boolean> {
+  async deleteFile(projectId: string, storagePath: string): Promise<boolean> {
+    if (!isScopedStoragePath(projectId, storagePath)) {
+      return false;
+    }
+
     const { error } = await this.client.storage
       .from(this.bucket)
       .remove([storagePath]);
