@@ -12,7 +12,10 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized. Please sign in.' }, { status: 401 });
     }
 
-    const projectId = params.id;
+    const projectId = params.id?.trim();
+    if (!projectId) {
+      return NextResponse.json({ error: 'Invalid project ID.' }, { status: 400 });
+    }
     const db = getDatabaseAdapter();
 
     const isMember = await db.isProjectMember(projectId, user.id);
@@ -25,7 +28,8 @@ export async function GET(
 
     const members = await db.getProjectMembers(projectId);
     return NextResponse.json({ members });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Internal error' }, { status: 500 });
+  } catch (err) {
+    console.error('Failed to list project members:', err);
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 });
   }
 }

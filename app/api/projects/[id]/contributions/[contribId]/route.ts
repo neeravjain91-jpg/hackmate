@@ -12,7 +12,11 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized. Please sign in.' }, { status: 401 });
     }
 
-    const { id: projectId, contribId } = params;
+    const projectId = params.id?.trim();
+    const contribId = params.contribId?.trim();
+    if (!projectId || !contribId) {
+      return NextResponse.json({ error: 'Invalid project or contribution ID.' }, { status: 400 });
+    }
     const db = getDatabaseAdapter();
 
     const isMember = await db.isProjectMember(projectId, user.id);
@@ -29,7 +33,8 @@ export async function GET(
     }
 
     return NextResponse.json({ contribution });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Internal error' }, { status: 500 });
+  } catch (err) {
+    console.error('Failed to fetch contribution:', err);
+    return NextResponse.json({ error: 'Internal server error.' }, { status: 500 });
   }
 }
