@@ -9,9 +9,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized. Please sign in.' }, { status: 401 });
     }
 
+    const { searchParams } = new URL(request.url);
+    const rawLimit = searchParams.get('limit');
+    const rawOffset = searchParams.get('offset');
+    const parsedLimit = rawLimit ? parseInt(rawLimit, 10) : 50;
+    const parsedOffset = rawOffset ? parseInt(rawOffset, 10) : 0;
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 50;
+    const offset = Number.isFinite(parsedOffset) ? Math.max(parsedOffset, 0) : 0;
+
     const db = getDatabaseAdapter();
-    const projects = await db.getUserProjects(user.id);
-    return NextResponse.json({ projects });
+    const projects = await db.getUserProjects(user.id, { limit, offset });
+    return NextResponse.json({
+      projects,
+      pagination: { limit, offset, count: projects.length },
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Failed to fetch projects.' }, { status: 500 });
   }
