@@ -90,6 +90,7 @@ export async function checkRateLimit(
           Authorization: `Bearer ${redisToken}`,
           'Content-Type': 'application/json',
         },
+        signal: AbortSignal.timeout(3000),
         body: JSON.stringify([
           ['INCR', `ratelimit:${key}`],
           ['EXPIRE', `ratelimit:${key}`, windowSeconds, 'NX'],

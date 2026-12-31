@@ -10,12 +10,19 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : undefined;
-    const offset = searchParams.get('offset') ? parseInt(searchParams.get('offset')!, 10) : undefined;
+    const rawLimit = searchParams.get('limit');
+    const rawOffset = searchParams.get('offset');
+    const parsedLimit = rawLimit ? parseInt(rawLimit, 10) : 50;
+    const parsedOffset = rawOffset ? parseInt(rawOffset, 10) : 0;
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 50;
+    const offset = Number.isFinite(parsedOffset) ? Math.max(parsedOffset, 0) : 0;
 
     const db = getDatabaseAdapter();
     const projects = await db.getUserProjects(user.id, { limit, offset });
-    return NextResponse.json({ projects });
+    return NextResponse.json({
+      projects,
+      pagination: { limit, offset, count: projects.length },
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Failed to fetch projects.' }, { status: 500 });
   }
